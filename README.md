@@ -235,15 +235,20 @@ evidence, not guesses: an entry nobody has been blocked on is network reach hand
 for nothing -- `sbx policy log [SANDBOX]` reports what the proxy actually refused. Entries take an
 optional `:PORT` suffix; without one, every port is allowed, and `**.` covers the domain itself
 plus any depth of subdomain (`*.` is exactly one label and excludes the apex). The kits here
-declare `runtime.allow`, what the agent may reach while the sandbox runs, with one exception:
-`install.allow`, open only while install hooks run, for `deb.debian.org:80`. Workloads such as
-`docker.io/sbx/shell` fetch Debian packages over plain HTTP, and `balanced` allows `debian.org` on
-443 only, so a hook's `apt-get update` is refused without it. apt verifies the signed `InRelease`,
-so HTTP doesn't weaken what gets installed, and the agent never gets the port. `mise` and
-`playwright` declare it, the kits whose hooks run apt; `runtime.allow` can't stand in, since it
-doesn't apply to install hooks. Adding a domain
-means editing the kit's descriptor, in a clone, and letting CI publish it; an existing sandbox
-only picks up the change via `sbx kit add` or a one-off `sbx policy allow network` run by hand.
+declare `runtime.allow`: what the agent may reach while the sandbox runs. Adding a domain means
+editing the kit's descriptor, in a clone, and letting CI publish it; an existing sandbox only
+picks up the change via `sbx kit add` or a one-off `sbx policy allow network` run by hand.
+
+The one exception is `install.allow` for `deb.debian.org:80`, declared by `mise` and
+`playwright`, the kits whose install hooks run apt. Workloads such as `docker.io/sbx/shell` fetch
+Debian packages over plain HTTP, and `balanced` allows `debian.org` on 443 only, so the hooks'
+`apt-get update` is refused without it; `runtime.allow` can't stand in, since it doesn't apply to
+install hooks. apt verifies the signed `InRelease`, so HTTP can't alter what gets installed; it
+only loses replay protection (trixie's `InRelease` has no `Valid-Until`) and hides less of which
+packages are fetched. Install lists are merged across the composition, so every kit's install
+hooks get the port, but in a local sandbox it closes before the agent starts. Cloud sandboxes keep
+install-phase access after setup, and a host under organization governance ignores kit allow
+rules altogether.
 
 The kits:
 
