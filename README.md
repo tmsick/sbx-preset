@@ -174,9 +174,10 @@ here. `mise.dockerfile` stages:
 - fish's `conf.d/mise.fish` (`mise activate fish`) and `completions/mise.fish`.
 
 `mise.yaml`'s install hooks install `libatomic1`, which pnpm's standalone binary (and other
-Node.js SEA builds) needs once mise installs one and the Debian image lacks, and prepend mise's
-shims to `PATH` in `/etc/sandbox-persistent.sh`. The overlay's own `ENV PATH` is appended to the
-workload's at assembly, so the workload's `python3`, ... would otherwise win. That file is
+Node.js SEA builds) needs once mise installs one and the Debian image lacks (apt reaches Debian
+through the install-time grant described under the network allowlist conventions), and prepend
+mise's shims to `PATH` in `/etc/sandbox-persistent.sh`. The overlay's own `ENV PATH` is appended
+to the workload's at assembly, so the workload's `python3`, ... would otherwise win. That file is
 `BASH_ENV` and `CLAUDE_ENV_FILE` on Docker's images, and their `~/.bashrc` sources it: every bash,
 and every Claude Code Bash tool call, gets the shims first. Interactive fish gets the same
 precedence from `mise activate`.
@@ -234,7 +235,13 @@ evidence, not guesses: an entry nobody has been blocked on is network reach hand
 for nothing -- `sbx policy log [SANDBOX]` reports what the proxy actually refused. Entries take an
 optional `:PORT` suffix; without one, every port is allowed, and `**.` covers the domain itself
 plus any depth of subdomain (`*.` is exactly one label and excludes the apex). The kits here
-declare `runtime.allow` only: what the agent may reach while the sandbox runs. Adding a domain
+declare `runtime.allow`, what the agent may reach while the sandbox runs, with one exception:
+`install.allow`, open only while install hooks run, for `deb.debian.org:80`. Workloads such as
+`docker.io/sbx/shell` fetch Debian packages over plain HTTP, and `balanced` allows `debian.org` on
+443 only, so a hook's `apt-get update` is refused without it. apt verifies the signed `InRelease`,
+so HTTP doesn't weaken what gets installed, and the agent never gets the port. `mise` and
+`playwright` declare it, the kits whose hooks run apt; `runtime.allow` can't stand in, since it
+doesn't apply to install hooks. Adding a domain
 means editing the kit's descriptor, in a clone, and letting CI publish it; an existing sandbox
 only picks up the change via `sbx kit add` or a one-off `sbx policy allow network` run by hand.
 
@@ -273,9 +280,10 @@ The kits:
   arg's release (globally, as root, scripts disabled) and the Chromium build that release uses at
   creation, and registers it with Claude Code at every sandbox start, so browser automation runs
   as a subprocess of `claude` itself, inside the sandbox -- unlike `sbx mcp add --command`, whose
-  local stdio servers run unsandboxed on the host. It grants no network access: the downloads are
-  covered by `balanced`, and which sites the agent is actually allowed to navigate to is left to
-  the consuming project, via `sbx policy allow network` or another kit.
+  local stdio servers run unsandboxed on the host. It grants no runtime network access: the
+  downloads are covered by `balanced` plus the install-time Debian grant, and which sites the
+  agent is actually allowed to navigate to is left to the consuming project, via
+  `sbx policy allow network` or another kit.
 - `kit/ca-trust/` trusts a CA certificate passed in at creation
   (`--kit-arg ca-trust.cert_base64=<...>`), not one this repository ships or knows about. The
   motivating case is a corporate TLS-inspecting proxy: the host OS already trusts its CA, but
