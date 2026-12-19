@@ -22,12 +22,13 @@
 # playwright it depends on is pinned by that release, so the OS dependencies
 # and the Chromium build both come from the same one.
 #
-# No network grant: what the hooks reach -- the Debian and dhi.io apt sources,
-# the npm registry, Chromium's cdn.playwright.dev -- `sbx policy init
-# balanced` already covers (see README's network allowlist conventions). Which
-# sites the agent is actually allowed to navigate to is the consuming
-# project's call, via `sbx policy allow network` or another kit -- same as any
-# other kit here.
+# No runtime network grant: what the hooks reach -- the npm registry,
+# Chromium's cdn.playwright.dev, dhi.io's apt source -- `sbx policy init
+# balanced` already covers, except the plain-HTTP Debian source, which gets an
+# install-time grant at the end of this file (see README's network allowlist
+# conventions). Which sites the agent is actually allowed to navigate to is the
+# consuming project's call, via `sbx policy allow network` or another kit --
+# same as any other kit here.
 schemaVersion: "3"
 kind: mixin
 displayName: Playwright MCP
@@ -117,3 +118,12 @@ capabilities:
               playwright-mcp --browser chromium --headless --no-sandbox
           user: "1000"
           description: "Register @playwright/mcp with Claude Code if not already registered"
+
+  # The hooks' apt (`apt-get` and `install-deps`) reaches http://deb.debian.org
+  # (port 80) on workloads such as docker.io/sbx/shell; `balanced` allows
+  # debian.org on 443 only. Same grant, and same reasoning, as kit/mise.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow:
+          - "deb.debian.org:80"

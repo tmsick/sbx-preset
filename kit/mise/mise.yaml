@@ -39,8 +39,9 @@ capabilities:
         # pnpm's standalone binary (and other Node.js SEA builds) needs
         # libatomic once mise installs one, and the workload lacks it
         # (https://github.com/pnpm/pnpm/issues/11531). A hook rather than
-        # overlay content: apt needs the workload's own dpkg database. The
-        # workload's apt sources (Debian, dhi.io) need no grant here.
+        # overlay content: apt needs the workload's own dpkg database. Its
+        # Debian source is plain HTTP, which needs the install-time grant
+        # below.
         - command: |
             set -e
             apt-get update -y
@@ -71,3 +72,19 @@ capabilities:
             EOF
           user: "0"
           description: Put mise shims ahead of the workload's tools in sandbox-persistent.sh
+
+  # Workloads such as docker.io/sbx/shell fetch from http://deb.debian.org
+  # (port 80), which `sbx policy init balanced` doesn't allow (it allows
+  # debian.org on 443 only), so the hook's `apt-get update` fails with 403.
+  # apt verifies the signed InRelease, so HTTP can't alter what gets
+  # installed; it only loses replay protection (trixie's InRelease has no
+  # Valid-Until) and hides less of which packages are fetched. A local
+  # sandbox opens `install.allow` only while install hooks run -- every kit's
+  # hooks, not just these -- and never to the agent; rewriting the workload's
+  # apt sources to HTTPS instead would leave the change behind in the sandbox.
+  # debian-security is on the same host.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow:
+          - "deb.debian.org:80"
